@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="FitTrack — Dashboard monitoring progres gym: latihan, berat badan, target, dan perkembangan fisik.">
+  <title>FitTrack — Dashboard</title>
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/animations.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    /* ── App-specific styles ── */
+    .workout-date-group { margin-bottom: 24px; }
+    .workout-date-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 0; margin-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .workout-date-label { font-weight: 700; font-size: 0.875rem; color: var(--text-secondary); }
+
+    /* Autocomplete suggestions */
+    .suggestions-container {
+      position: absolute; top: 100%; left: 0; right: 0; z-index: 500;
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius-md); box-shadow: var(--shadow-md);
+      max-height: 200px; overflow-y: auto; margin-top: 4px;
+    }
+    .suggestion-item {
+      padding: 10px 14px; cursor: pointer; font-size: 0.875rem;
+      color: var(--text-secondary); transition: background var(--transition);
+    }
+    .suggestion-item:hover { background: var(--bg-card-hover); color: var(--text-primary); }
+
+    /* Close btn */
+    .modal-close {
+      width: 32px; height: 32px; border-radius: var(--radius-sm);
+      border: 1px solid var(--border); background: var(--bg-surface);
+      color: var(--text-muted); cursor: pointer; font-size: 1.1rem;
+      display: flex; align-items: center; justify-content: center;
+      transition: all var(--transition);
+    }
+    .modal-close:hover { background: var(--danger-bg); color: var(--danger); border-color: var(--danger); }
+
+    /* Page sections */
+    .page-section { display: none; }
+    .page-section.active { display: block; animation: fadeInUp 0.35s ease both; }
+
+    /* Responsive height for charts */
+    #dash-weight-chart, #dash-workout-chart { height: 200px; }
+    #wt-chart { height: 260px; }
+    #workout-category-chart { height: 200px; }
+    #body-radar-chart { height: 260px; }
+
+    /* Profile avatar large */
+    .profile-avatar-lg {
+      width: 80px; height: 80px; border-radius: 50%;
+      background: var(--grad-primary); font-size: 1.75rem; font-weight: 800;
+      display: flex; align-items: center; justify-content: center; color: #fff;
+      box-shadow: var(--shadow-glow);
+    }
+
+    /* Section divider */
+    .section-gap { height: 24px; }
+
+    /* Sidebar user info */
+    .sidebar-user {
+      display: flex; align-items: center; gap: 10px;
+      padding: 12px var(--space-3); border-radius: var(--radius-md);
+      background: var(--bg-card); border: 1px solid var(--border);
+      margin-bottom: var(--space-2); cursor: pointer; transition: all var(--transition);
+    }
+    .sidebar-user:hover { border-color: rgba(108,99,255,0.4); }
+    .sidebar-user-info { flex:1; min-width:0; }
+    .sidebar-user-name { font-weight: 700; font-size: 0.875rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .sidebar-user-email{ font-size: 0.75rem; color: var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  </style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════
+     APP LAYOUT
+══════════════════════════════════════ -->
+<div class="app-layout">
+
+  <!-- Sidebar overlay (mobile) -->
+  <div class="sidebar-overlay" id="sidebar-overlay" onclick="closeSidebar()"></div>
+
+  <!-- ── Sidebar ── -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-icon">🏋️</div>
+      <span class="logo-text">FitTrack</span>
+    </div>
+
+    <nav class="sidebar-nav">
+      <div class="nav-section-title">Menu Utama</div>
+
+      <a class="nav-item active" data-page="dashboard" onclick="navigateTo('dashboard')">
+        <span class="nav-icon">📊</span> Dashboard
+      </a>
+      <a class="nav-item" data-page="workout" onclick="navigateTo('workout')">
+        <span class="nav-icon">🏋️</span> Latihan
+      </a>
+      <a class="nav-item" data-page="weight" onclick="navigateTo('weight')">
+        <span class="nav-icon">⚖️</span> Berat Badan
+      </a>
+
+      <div class="nav-section-title" style="margin-top:8px">Progres</div>
+
+      <a class="nav-item" data-page="body" onclick="navigateTo('body')">
+        <span class="nav-icon">📏</span> Ukuran Tubuh
+      </a>
+      <a class="nav-item" data-page="targets" onclick="navigateTo('targets')">
+        <span class="nav-icon">🎯</span> Target
+      </a>
+
+      <div class="nav-section-title" style="margin-top:8px">Akun</div>
+
+      <a class="nav-item" data-page="profile" onclick="navigateTo('profile')">
+        <span class="nav-icon">👤</span> Profil
+      </a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="sidebar-user" onclick="navigateTo('profile')">
+        <div class="user-avatar" id="sidebar-avatar">?</div>
+        <div class="sidebar-user-info">
+          <div class="sidebar-user-name profile-user-name">–</div>
+          <div class="sidebar-user-email profile-user-email">–</div>
+        </div>
+      </div>
+      <button class="btn btn-ghost btn-block btn-sm" onclick="confirmLogout()" style="justify-content:flex-start;gap:8px;color:var(--danger)">
+        🚪 Logout
+      </button>
+    </div>
+  </aside>
+
+  <!-- ── Main Content ── -->
+  <div class="main-content">
+
+    <!-- Top Header -->
+    <header class="top-header">
+      <div style="display:flex;align-items:center;gap:12px">
+        <button class="hamburger" id="hamburger-btn" onclick="toggleSidebar()" aria-label="Menu">
+          <span></span><span></span><span></span>
+        </button>
+        <div class="header-title">
+          <h2 id="page-title">Dashboard</h2>
+          <p id="page-subtitle" style="display:none"></p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="header-add-btn" class="btn btn-primary btn-sm" onclick="handleHeaderAdd()" style="display:none">
+          + Tambah
+        </button>
+        <div class="user-avatar header-user-avatar" onclick="navigateTo('profile')" style="cursor:pointer" title="Profil">
+          ?
+        </div>
+      </div>
+    </header>
+
+    <!-- ══════════════════════════════
+         PAGE: DASHBOARD
+    ══════════════════════════════ -->
+    <main class="page-content">
+    <div id="page-dashboard" class="page-section active">
+      <div style="margin-bottom:28px">
+        <h1 id="dash-greeting" style="font-size:1.5rem;margin-bottom:4px">Selamat Datang! 👋</h1>
+        <p style="color:var(--text-muted);font-size:0.875rem">Pantau progres gym kamu dari sini</p>
+      </div>
+
+      <!-- Stats Grid -->
+      <div class="stats-grid" style="margin-bottom:20px">
+        <div class="stat-card animate-fade-in-up delay-100">
+          <div class="stat-icon icon-primary">⚖️</div>
+          <div class="stat-value" id="stat-weight">– kg</div>
+          <div class="stat-label">Berat Sekarang</div>
+          <div class="stat-change up" id="stat-weight-change">–</div>
+        </div>
+        <div class="stat-card animate-fade-in-up delay-200">
+          <div class="stat-icon icon-accent">🎯</div>
+          <div class="stat-value" id="stat-target">– kg</div>
+          <div class="stat-label">Target Berat</div>
+          <div class="stat-change" id="dash-goal-label" style="color:var(--text-muted)">–</div>
+        </div>
+        <div class="stat-card animate-fade-in-up delay-300">
+          <div class="stat-icon icon-success">🏋️</div>
+          <div class="stat-value" id="stat-workouts">0x</div>
+          <div class="stat-label">Latihan Minggu Ini</div>
+          <div class="stat-change up" id="dash-best-lift" style="font-size:0.75rem;color:var(--text-muted)">–</div>
+        </div>
+        <div class="stat-card animate-fade-in-up delay-400">
+          <div class="stat-icon icon-warning">🔥</div>
+          <div class="stat-value" id="stat-streak">0 hari</div>
+          <div class="stat-label">Streak Latihan</div>
+          <div class="stat-change up" style="color:var(--text-muted);font-size:0.75rem">Konsistensi kamu</div>
+        </div>
+      </div>
+
+      <!-- Target Progress -->
+      <div class="card" style="margin-bottom:20px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+          <div>
+            <h4>🎯 Progres Target</h4>
+            <p style="font-size:0.8125rem;color:var(--text-muted)">Pencapaian terhadap target yang kamu set</p>
+          </div>
+          <span style="font-size:1.5rem;font-weight:800;color:var(--primary)" id="dash-target-pct">0%</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="dash-progress-fill" style="width:0%"></div>
+        </div>
+      </div>
+
+      <!-- Charts -->
+      <div class="chart-grid" style="margin-bottom:20px">
+        <div class="chart-card">
+          <div class="chart-header">
+            <div>
+              <div class="chart-title">📈 Berat Badan</div>
+              <div class="chart-subtitle">14 entri terakhir</div>
+            </div>
+            <button class="btn btn-ghost btn-sm" onclick="navigateTo('weight')">Lihat semua →</button>
+          </div>
+          <div class="chart-wrapper" id="dash-weight-chart-wrap">
+            <canvas id="dash-weight-chart"></canvas>
+          </div>
+          <div id="dash-weight-empty" class="d-none" style="text-align:center;padding:40px;color:var(--text-muted)">
+            <div style="font-size:2rem;margin-bottom:8px">⚖️</div>
+            <p>Belum ada data berat badan</p>
+          </div>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-header">
+            <div>
+              <div class="chart-title">🏋️ Latihan Minggu Ini</div>
+              <div class="chart-subtitle">Per hari (Sen–Min)</div>
+            </div>
+            <button class="btn btn-ghost btn-sm" onclick="navigateTo('workout')">Lihat semua →</button>
+          </div>
+          <div class="chart-wrapper">
+            <canvas id="dash-workout-chart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recent Workouts + Body Summary -->
+      <div class="content-grid">
+        <div class="chart-card">
+          <div class="chart-header">
+            <div class="chart-title">⚡ Latihan Terbaru</div>
+            <button class="btn btn-primary btn-sm" onclick="navigateTo('workout');setTimeout(openWorkoutModal,300)">+ Tambah</button>
+          </div>
+          <div id="recent-workouts-list"></div>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-header">
+            <div class="chart-title">📏 Ukuran Tubuh Terbaru</div>
+            <button class="btn btn-ghost btn-sm" onclick="navigateTo('body')">Lihat semua →</button>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px">
+            <div style="background:var(--bg-surface);border-radius:10px;padding:14px;text-align:center">
+              <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:6px">Dada</div>
+              <div id="dash-chest" style="font-size:1.25rem;font-weight:800;color:var(--primary)">–</div>
+            </div>
+            <div style="background:var(--bg-surface);border-radius:10px;padding:14px;text-align:center">
+              <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:6px">Lengan</div>
+              <div id="dash-arm" style="font-size:1.25rem;font-weight:800;color:var(--accent)">–</div>
+            </div>
+            <div style="background:var(--bg-surface);border-radius:10px;padding:14px;text-align:center">
+              <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:6px">Pinggang</div>
+              <div id="dash-waist" style="font-size:1.25rem;font-weight:800;color:var(--warning)">–</div>
+            </div>
+            <div style="background:var(--bg-surface);border-radius:10px;padding:14px;text-align:center">
+              <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:6px">Perut</div>
+              <div id="dash-stomach" style="font-size:1.25rem;font-weight:800;color:var(--success)">–</div>
+            </div>
+          </div>
+          <button class="btn btn-ghost btn-block btn-sm" style="margin-top:12px" onclick="navigateTo('body');setTimeout(openBodyModal,300)">
+            + Catat Pengukuran Baru
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════
+         PAGE: WORKOUT
+    ══════════════════════════════ -->
+    <div id="page-workout" class="page-section">
+      <div class="page-header">
+        <div class="page-header-left">
+          <h1>🏋️ Tracker Latihan</h1>
+          <p>Catat dan pantau semua sesi latihan gym kamu</p>
+        </div>
+        <button class="btn btn-primary" onclick="openWorkoutModal()">+ Tambah Latihan</button>
+      </div>
+
+      <!-- Quick stats -->
+      <div class="stats-grid" style="margin-bottom:20px">
+        <div class="stat-card">
+          <div class="stat-icon icon-primary">📅</div>
+          <div class="stat-value" id="workout-week-volume">0 set</div>
+          <div class="stat-label">Total Set Minggu Ini</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon icon-accent">⏱️</div>
+          <div class="stat-value" id="workout-week-time">0 mnt</div>
+          <div class="stat-label">Durasi Minggu Ini</div>
+        </div>
+      </div>
+
+      <!-- Category chart + workout list -->
+      <div class="content-grid" style="margin-bottom:20px">
+        <div class="chart-card">
+          <div class="chart-header">
+            <div>
+              <div class="chart-title">📊 Kategori Latihan</div>
+              <div class="chart-subtitle">Minggu ini</div>
+            </div>
+          </div>
+          <div class="chart-wrapper">
+            <canvas id="workout-category-chart"></canvas>
+          </div>
+        </div>
+
+        <div class="chart-card">
+          <div style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:center">
+            <h4>📋 Riwayat Latihan</h4>
+            <div class="tabs" id="workout-tabs">
+              <button class="tab-btn active" data-filter="all">Semua</button>
+              <button class="tab-btn" data-filter="today">Hari Ini</button>
+              <button class="tab-btn" data-filter="week">Minggu</button>
+              <button class="tab-btn" data-filter="month">Bulan</button>
+            </div>
+          </div>
+          <div id="workout-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════
+         PAGE: WEIGHT
+    ══════════════════════════════ -->
+    <div id="page-weight" class="page-section">
+      <div class="page-header">
+        <div class="page-header-left">
+          <h1>⚖️ Monitoring Berat Badan</h1>
+          <p>Pantau perubahan berat badan secara berkala</p>
+        </div>
+        <button class="btn btn-primary" onclick="openWeightModal()">+ Catat Berat</button>
+      </div>
+
+      <!-- Stats -->
+      <div class="stats-grid" style="margin-bottom:20px">
+        <div class="stat-card">
+          <div class="stat-icon icon-primary">⚖️</div>
+          <div class="stat-value" id="wt-stat-current">– kg</div>
+          <div class="stat-label">Berat Sekarang</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon icon-muted" style="background:var(--bg-surface);color:var(--text-muted)">📌</div>
+          <div class="stat-value" id="wt-stat-start">– kg</div>
+          <div class="stat-label">Berat Awal</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon icon-success">📈</div>
+          <div class="stat-value" id="wt-stat-change">– kg</div>
+          <div class="stat-label">Total Perubahan</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon icon-accent">🎯</div>
+          <div class="stat-value" id="wt-stat-target">– kg</div>
+          <div class="stat-label">Target Berat</div>
+        </div>
+      </div>
+
+      <!-- Progress bar -->
+      <div class="card" style="margin-bottom:20px">
+        <div class="progress-container">
+          <div class="progress-header">
+            <span class="progress-label" id="wt-progress-label">Progres target</span>
+            <span class="progress-value" id="wt-progress-pct">0%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="wt-progress-fill" style="width:0%"></div>
+          </div>
+        </div>
+        <div style="font-size:0.8rem;color:var(--text-muted);margin-top:8px" id="wt-total-entries">0 entri</div>
+      </div>
+
+      <!-- Chart -->
+      <div class="chart-card" style="margin-bottom:20px">
+        <div class="chart-header">
+          <div>
+            <div class="chart-title">📈 Grafik Berat Badan</div>
+            <div class="chart-subtitle">Perkembangan dari waktu ke waktu</div>
+          </div>
+          <div class="tabs" id="wt-chart-tabs">
+            <button class="tab-btn active" data-filter="30">30 hari</button>
+            <button class="tab-btn" data-filter="90">3 bulan</button>
+            <button class="tab-btn" data-filter="all">Semua</button>
+          </div>
+        </div>
+        <div class="chart-wrapper" id="wt-chart-wrap">
+          <canvas id="wt-chart"></canvas>
+        </div>
+        <div id="wt-chart-empty" class="d-none empty-state" style="padding:40px">
+          <div class="empty-icon">⚖️</div>
+          <h3>Belum ada data</h3>
+          <p>Mulai catat berat badan kamu</p>
+        </div>
+      </div>
+
+      <!-- Table -->
+      <div class="chart-card">
+        <h4 style="margin-bottom:16px">📋 Riwayat Berat Badan</h4>
+        <div class="table-container">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Tanggal</th>
+                <th>Berat</th>
+                <th>Perubahan</th>
+                <th style="text-align:right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="weight-table-body">
+              <tr><td colspan="4" style="text-align:center;padding:40px;color:var(--text-muted)">Memuat data...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════
+         PAGE: BODY PROGRESS
+    ══════════════════════════════ -->
+    <div id="page-body" class="page-section">
+      <div class="page-header">
+        <div class="page-header-left">
+          <h1>📏 Perkembangan Tubuh</h1>
+          <p>Pantau ukuran tubuh dan foto progres kamu</p>
+        </div>
+        <button class="btn btn-primary" onclick="openBodyModal()">+ Catat Ukuran</button>
+      </div>
+
+      <!-- Body stats -->
+      <div class="stats-grid" style="margin-bottom:20px">
+        <div class="stat-card">
+          <div class="stat-icon icon-primary">💪</div>
+          <div id="bd-stat-chest"><span class="stat-value">– cm</span></div>
+          <div class="stat-label">Lingkar Dada</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon icon-accent">🦾</div>
+          <div id="bd-stat-arm"><span class="stat-value">– cm</span></div>
+          <div class="stat-label">Lingkar Lengan</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon icon-warning">⚡</div>
+          <div id="bd-stat-waist"><span class="stat-value">– cm</span></div>
+          <div class="stat-label">Lingkar Pinggang</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon icon-success">🔥</div>
+          <div id="bd-stat-stomach"><span class="stat-value">– cm</span></div>
+          <div class="stat-label">Lingkar Perut</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon icon-danger" style="background:rgba(239,68,68,0.1);color:var(--danger)">🦵</div>
+          <div id="bd-stat-thigh"><span class="stat-value">– cm</span></div>
+          <div class="stat-label">Lingkar Paha</div>
+        </div>
+      </div>
+      <div style="font-size:0.8125rem;color:var(--text-muted);margin-bottom:20px">
+        📅 Pengukuran terakhir: <strong id="bd-last-date">–</strong>
+      </div>
+
+      <!-- Radar chart + history -->
+      <div class="chart-grid" style="margin-bottom:20px">
+        <div class="chart-card">
+          <div class="chart-header">
+            <div>
+              <div class="chart-title">🕸️ Radar Ukuran Tubuh</div>
+              <div class="chart-subtitle">Sekarang vs sebelumnya</div>
+            </div>
+          </div>
+          <div class="chart-wrapper" style="height:260px">
+            <canvas id="body-radar-chart"></canvas>
+          </div>
+        </div>
+
+        <div>
+          <h4 style="margin-bottom:12px">📋 Riwayat Pengukuran</h4>
+          <div id="body-history-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════
+         PAGE: TARGETS
+    ══════════════════════════════ -->
+    <div id="page-targets" class="page-section">
+      <div class="page-header">
+        <div class="page-header-left">
+          <h1>🎯 Target Tubuh</h1>
+          <p>Atur target dan pantau progres pencapaian kamu</p>
+        </div>
+      </div>
+
+      <div class="content-grid">
+        <!-- Target Progress -->
+        <div>
+          <h3 style="margin-bottom:16px">📊 Progres Target</h3>
+          <div id="target-progress-section">
+            <div class="empty-state">
+              <div class="empty-icon">🎯</div>
+              <h3>Memuat target...</h3>
+            </div>
+          </div>
+        </div>
+
+        <!-- Target Form -->
+        <div>
+          <h3 style="margin-bottom:16px">✏️ Atur Target</h3>
+          <div class="card">
+            <form id="target-form" class="form-stack">
+              <div class="form-group">
+                <label class="form-label" for="tg-goal">Program Latihan</label>
+                <select id="tg-goal" class="form-control">
+                  <option value="bulking">💪 Bulking — Menambah Massa Otot</option>
+                  <option value="cutting">🔥 Cutting — Menurunkan Lemak</option>
+                  <option value="maintenance">⚖️ Maintenance — Menjaga Kondisi</option>
+                </select>
+              </div>
+
+              <div class="form-row cols-2">
+                <div class="form-group">
+                  <label class="form-label" for="tg-start-weight">Berat Awal (kg)</label>
+                  <div class="input-group">
+                    <input type="number" id="tg-start-weight" class="form-control" placeholder="65" step="0.1" min="20" max="300">
+                    <span class="input-group-append">kg</span>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="tg-target-weight">Target Berat (kg)</label>
+                  <div class="input-group">
+                    <input type="number" id="tg-target-weight" class="form-control" placeholder="70" step="0.1" min="20" max="300">
+                    <span class="input-group-append">kg</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="tg-target-date">Estimasi Tanggal Target</label>
+                <input type="date" id="tg-target-date" class="form-control">
+              </div>
+
+              <div style="border-top:1px solid var(--border);padding-top:16px;margin-top:4px">
+                <p class="form-hint" style="margin-bottom:12px">Target ukuran tubuh (opsional)</p>
+                <div class="form-row cols-3">
+                  <div class="form-group">
+                    <label class="form-label" for="tg-target-chest">Dada (cm)</label>
+                    <input type="number" id="tg-target-chest" class="form-control" placeholder="96" step="0.5">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="tg-target-arm">Lengan (cm)</label>
+                    <input type="number" id="tg-target-arm" class="form-control" placeholder="37" step="0.5">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="tg-target-waist">Pinggang (cm)</label>
+                    <input type="number" id="tg-target-waist" class="form-control" placeholder="80" step="0.5">
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="tg-strength">Target Kekuatan</label>
+                <input type="text" id="tg-strength" class="form-control" placeholder="Bench Press 80 kg">
+              </div>
+
+              <button type="submit" class="btn btn-primary btn-block">💾 Simpan Target</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════
+         PAGE: PROFILE
+    ══════════════════════════════ -->
+    <div id="page-profile" class="page-section">
+      <div class="page-header">
+        <div class="page-header-left">
+          <h1>👤 Profil Saya</h1>
+          <p>Kelola informasi akun dan data tubuh kamu</p>
+        </div>
+      </div>
+
+      <div class="content-grid">
+        <!-- Profile Card -->
+        <div>
+          <div class="card" style="text-align:center;margin-bottom:16px;padding:32px">
+            <div class="profile-avatar-lg" id="profile-avatar" style="margin:0 auto 16px">
+              <span id="profile-avatar-text">?</span>
+            </div>
+            <h2 class="profile-user-name" style="margin-bottom:4px">–</h2>
+            <p class="profile-user-email" style="font-size:0.875rem">–</p>
+            <div style="display:flex;justify-content:center;gap:8px;margin-top:12px;flex-wrap:wrap">
+              <span class="badge badge-muted">Bergabung: <strong id="pf-joined">–</strong></span>
+            </div>
+          </div>
+
+          <!-- Account Stats -->
+          <div class="card" style="margin-bottom:16px">
+            <h4 style="margin-bottom:16px">📊 Statistik Akun</h4>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+              <div style="background:var(--bg-surface);border-radius:10px;padding:12px;text-align:center">
+                <div style="font-size:1.5rem;font-weight:800;color:var(--primary)" id="pf-stat-workouts">0</div>
+                <div style="font-size:0.75rem;color:var(--text-muted)">Total Latihan</div>
+              </div>
+              <div style="background:var(--bg-surface);border-radius:10px;padding:12px;text-align:center">
+                <div style="font-size:1.5rem;font-weight:800;color:var(--accent)" id="pf-stat-weights">0</div>
+                <div style="font-size:0.75rem;color:var(--text-muted)">Data Berat</div>
+              </div>
+              <div style="background:var(--bg-surface);border-radius:10px;padding:12px;text-align:center">
+                <div style="font-size:1.5rem;font-weight:800;color:var(--success)" id="pf-stat-body">0</div>
+                <div style="font-size:0.75rem;color:var(--text-muted)">Pengukuran</div>
+              </div>
+              <div style="background:var(--bg-surface);border-radius:10px;padding:12px;text-align:center">
+                <div style="font-size:1.5rem;font-weight:800;color:var(--warning)" id="pf-total-time">0</div>
+                <div style="font-size:0.75rem;color:var(--text-muted)">Total Waktu</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Extra info -->
+          <div class="card">
+            <h4 style="margin-bottom:12px">🏆 Info Lainnya</h4>
+            <div style="display:flex;flex-direction:column;gap:10px">
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border)">
+                <span style="color:var(--text-muted)">⏳ Aktif selama</span>
+                <strong id="pf-days-active">–</strong>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border)">
+                <span style="color:var(--text-muted)">❤️ Kategori favorit</span>
+                <strong id="pf-fav-category">–</strong>
+              </div>
+              <div id="pf-bmi-section" class="d-none" style="display:flex;justify-content:space-between;align-items:center;padding:8px 0">
+                <span style="color:var(--text-muted)">📐 BMI</span>
+                <div style="text-align:right">
+                  <strong id="pf-bmi">–</strong>
+                  <span style="margin-left:8px;font-size:0.8125rem;font-weight:600" id="pf-bmi-status">–</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Edit Form -->
+        <div>
+          <div class="card">
+            <h3 style="margin-bottom:20px">✏️ Edit Profil</h3>
+            <form id="profile-form" class="form-stack">
+              <div class="form-group">
+                <label class="form-label" for="pf-name">Nama Lengkap <span class="required">*</span></label>
+                <div class="input-group">
+                  <span class="input-icon">👤</span>
+                  <input type="text" id="pf-name" class="form-control" placeholder="Nama kamu" required>
+                </div>
+              </div>
+
+              <div class="form-row cols-2">
+                <div class="form-group">
+                  <label class="form-label" for="pf-age">Umur (tahun)</label>
+                  <input type="number" id="pf-age" class="form-control" placeholder="25" min="10" max="100">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="pf-gender">Jenis Kelamin</label>
+                  <select id="pf-gender" class="form-control">
+                    <option value="">Pilih gender</option>
+                    <option value="Pria">Pria</option>
+                    <option value="Wanita">Wanita</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="pf-height">Tinggi Badan (cm)</label>
+                <div class="input-group">
+                  <input type="number" id="pf-height" class="form-control" placeholder="175" min="100" max="250">
+                  <span class="input-group-append">cm</span>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="pf-goal">Tujuan Utama</label>
+                <select id="pf-goal" class="form-control">
+                  <option value="">Pilih tujuan</option>
+                  <option value="bulking">💪 Bulking</option>
+                  <option value="cutting">🔥 Cutting</option>
+                  <option value="maintenance">⚖️ Maintenance</option>
+                  <option value="strength">🏆 Meningkatkan Kekuatan</option>
+                  <option value="ideal">✨ Membentuk Badan Ideal</option>
+                </select>
+              </div>
+
+              <button type="submit" class="btn btn-primary btn-block">💾 Simpan Perubahan</button>
+            </form>
+          </div>
+
+          <div style="margin-top:16px">
+            <button class="btn btn-danger btn-block" onclick="confirmLogout()">
+              🚪 Logout dari FitTrack
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    </main><!-- /page-content -->
+  </div><!-- /main-content -->
+</div><!-- /app-layout -->
+
+<!-- ══════════════════════════════════════
+     MODALS
+══════════════════════════════════════ -->
+
+<!-- Workout Modal -->
+<div class="modal-overlay" id="workout-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="w-modal-title">Tambah Latihan</h3>
+      <button class="modal-close" onclick="closeModal('workout-modal')">×</button>
+    </div>
+    <form id="workout-form">
+      <div class="modal-body">
+        <div class="form-row cols-2">
+          <div class="form-group">
+            <label class="form-label" for="w-date">Tanggal <span class="required">*</span></label>
+            <input type="date" id="w-date" class="form-control" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="w-category">Kategori <span class="required">*</span></label>
+            <select id="w-category" class="form-control" required>
+              <option value="">Pilih kategori</option>
+              <option>Dada</option><option>Punggung</option><option>Bahu</option>
+              <option>Lengan</option><option>Kaki</option><option>Perut</option>
+              <option>Kardio</option><option>Lainnya</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group" style="position:relative">
+          <label class="form-label" for="w-name">Nama Latihan <span class="required">*</span></label>
+          <div class="input-group">
+            <span class="input-icon">💪</span>
+            <input type="text" id="w-name" class="form-control" placeholder="Bench Press, Squat..." required autocomplete="off">
+          </div>
+          <div class="suggestions-container" id="w-suggestions" style="display:none"></div>
+        </div>
+
+        <div class="form-row cols-3">
+          <div class="form-group" id="w-sets-group">
+            <label class="form-label" for="w-sets">Set</label>
+            <input type="number" id="w-sets" class="form-control" placeholder="4" min="1" max="20" value="3">
+          </div>
+          <div class="form-group" id="w-reps-group">
+            <label class="form-label" for="w-reps">Repetisi</label>
+            <input type="number" id="w-reps" class="form-control" placeholder="10" min="1" max="999" value="10">
+          </div>
+          <div class="form-group" id="w-weight-group">
+            <label class="form-label" for="w-weight">Beban (kg)</label>
+            <input type="number" id="w-weight" class="form-control" placeholder="40" step="0.5" min="0">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="w-duration">Durasi (menit)</label>
+          <div class="input-group">
+            <input type="number" id="w-duration" class="form-control" placeholder="30" min="1" max="300">
+            <span class="input-group-append">mnt</span>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="w-notes">Catatan (opsional)</label>
+          <textarea id="w-notes" class="form-control" placeholder="PR baru! Atau catatan lainnya..." rows="2"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('workout-modal')">Batal</button>
+        <button type="submit" class="btn btn-primary">💾 Simpan Latihan</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Weight Modal -->
+<div class="modal-overlay" id="weight-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="wt-modal-title">Catat Berat Badan</h3>
+      <button class="modal-close" onclick="closeModal('weight-modal')">×</button>
+    </div>
+    <form id="weight-form">
+      <div class="modal-body">
+        <div class="form-row cols-2">
+          <div class="form-group">
+            <label class="form-label" for="wt-date">Tanggal <span class="required">*</span></label>
+            <input type="date" id="wt-date" class="form-control" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="wt-weight">Berat Badan (kg) <span class="required">*</span></label>
+            <div class="input-group">
+              <input type="number" id="wt-weight" class="form-control" placeholder="67.5" step="0.1" min="20" max="300" required>
+              <span class="input-group-append">kg</span>
+            </div>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="wt-notes">Catatan (opsional)</label>
+          <textarea id="wt-notes" class="form-control" placeholder="Kondisi hari ini, setelah makan, dsb..." rows="2"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('weight-modal')">Batal</button>
+        <button type="submit" class="btn btn-primary">⚖️ Simpan Berat</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Body Modal -->
+<div class="modal-overlay" id="body-modal">
+  <div class="modal" style="max-width:640px">
+    <div class="modal-header">
+      <h3>Catat Ukuran Tubuh</h3>
+      <button class="modal-close" onclick="closeModal('body-modal')">×</button>
+    </div>
+    <form id="body-form">
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label" for="bd-date">Tanggal Pengukuran <span class="required">*</span></label>
+          <input type="date" id="bd-date" class="form-control" required>
+        </div>
+        <div class="form-row cols-3">
+          <div class="form-group">
+            <label class="form-label" for="bd-chest">Dada (cm)</label>
+            <div class="input-group">
+              <input type="number" id="bd-chest" class="form-control" placeholder="92" step="0.5" min="30">
+              <span class="input-group-append">cm</span>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="bd-arm">Lengan (cm)</label>
+            <div class="input-group">
+              <input type="number" id="bd-arm" class="form-control" placeholder="34" step="0.5" min="10">
+              <span class="input-group-append">cm</span>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="bd-waist">Pinggang (cm)</label>
+            <div class="input-group">
+              <input type="number" id="bd-waist" class="form-control" placeholder="74" step="0.5" min="30">
+              <span class="input-group-append">cm</span>
+            </div>
+          </div>
+        </div>
+        <div class="form-row cols-2">
+          <div class="form-group">
+            <label class="form-label" for="bd-stomach">Perut (cm)</label>
+            <div class="input-group">
+              <input type="number" id="bd-stomach" class="form-control" placeholder="78" step="0.5" min="30">
+              <span class="input-group-append">cm</span>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="bd-thigh">Paha (cm)</label>
+            <div class="input-group">
+              <input type="number" id="bd-thigh" class="form-control" placeholder="54" step="0.5" min="20">
+              <span class="input-group-append">cm</span>
+            </div>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Foto Progres (opsional)</label>
+          <div class="upload-zone" id="photo-upload-zone">
+            <div class="upload-icon">📷</div>
+            <p><strong>Klik atau seret foto</strong> ke sini</p>
+            <p style="font-size:0.75rem;margin-top:4px">JPG, PNG · Maks 3 foto</p>
+          </div>
+          <input type="file" id="bd-photo-input" accept="image/*" multiple style="display:none">
+          <div id="bd-photo-preview"></div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="bd-notes">Catatan (opsional)</label>
+          <textarea id="bd-notes" class="form-control" placeholder="Catatan pengukuran hari ini..." rows="2"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('body-modal')">Batal</button>
+        <button type="submit" class="btn btn-primary">📏 Simpan Pengukuran</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Scripts -->
+<script src="js/storage.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/dashboard.js"></script>
+<script src="js/workout.js"></script>
+<script src="js/weight.js"></script>
+<script src="js/body.js"></script>
+<script src="js/targets.js"></script>
+<script src="js/profile.js"></script>
+
+<script>
+/* ============================================================
+   App Shell Controller
+   ============================================================ */
+let currentUser = null;
+let currentPage = 'dashboard';
+let pageInitialized = {};
+
+const PAGE_CONFIG = {
+  dashboard: { title: 'Dashboard',        subtitle: 'Ringkasan progres gym kamu',    addBtn: false },
+  workout:   { title: 'Tracker Latihan',  subtitle: 'Catat sesi latihan gym',        addBtn: true, addLabel: '+ Latihan' },
+  weight:    { title: 'Berat Badan',      subtitle: 'Monitoring berat badan',        addBtn: true, addLabel: '+ Catat Berat' },
+  body:      { title: 'Ukuran Tubuh',     subtitle: 'Perkembangan fisik',            addBtn: true, addLabel: '+ Ukuran' },
+  targets:   { title: 'Target',           subtitle: 'Target dan progres pencapaian', addBtn: false },
+  profile:   { title: 'Profil',           subtitle: 'Pengaturan akun',               addBtn: false },
+};
+
+function handleHeaderAdd() {
+  if (currentPage === 'workout') openWorkoutModal();
+  else if (currentPage === 'weight') openWeightModal();
+  else if (currentPage === 'body') openBodyModal();
+}
+
+function navigateTo(page) {
+  if (page === currentPage) { closeSidebar(); return; }
+
+  // Update active nav
+  document.querySelectorAll('.nav-item').forEach(el => {
+    el.classList.toggle('active', el.dataset.page === page);
+  });
+
+  // Hide current, show target
+  document.getElementById(`page-${currentPage}`)?.classList.remove('active');
+  const newPageEl = document.getElementById(`page-${page}`);
+  if (newPageEl) newPageEl.classList.add('active');
+  currentPage = page;
+
+  // Update header
+  const cfg = PAGE_CONFIG[page] || {};
+  setText('page-title', cfg.title || page);
+  const subtitleEl = document.getElementById('page-subtitle');
+  if (subtitleEl) {
+    subtitleEl.textContent = cfg.subtitle || '';
+    subtitleEl.style.display = cfg.subtitle ? '' : 'none';
+  }
+  const addBtn = document.getElementById('header-add-btn');
+  if (addBtn) {
+    addBtn.style.display = cfg.addBtn ? '' : 'none';
+    if (cfg.addLabel) addBtn.textContent = cfg.addLabel;
+  }
+
+  // Init page if first visit
+  if (!pageInitialized[page]) {
+    pageInitialized[page] = true;
+    initPageModule(page);
+  }
+
+  closeSidebar();
+  window.scrollTo(0, 0);
+}
+
+function initPageModule(page) {
+  if (!currentUser) return;
+  switch (page) {
+    case 'dashboard': initDashboard(currentUser); break;
+    case 'workout':   initWorkout(currentUser);   break;
+    case 'weight':    initWeight(currentUser);    break;
+    case 'body':      initBody(currentUser);      break;
+    case 'targets':   initTargets(currentUser);   break;
+    case 'profile':   initProfile(currentUser);   break;
+  }
+}
+
+// ── Modal helpers ──
+function openModal(id) {
+  document.getElementById(id)?.classList.add('active');
+  document.body.style.overflow = 'hidden';
+}
+function closeModal(id) {
+  document.getElementById(id)?.classList.remove('active');
+  document.body.style.overflow = '';
+}
+
+// Close modal on overlay click
+document.querySelectorAll('.modal-overlay').forEach(overlay => {
+  overlay.addEventListener('click', function(e) {
+    if (e.target === this) closeModal(this.id);
+  });
+});
+
+// Close modal on Escape key
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    document.querySelectorAll('.modal-overlay.active').forEach(m => closeModal(m.id));
+  }
+});
+
+// ── Sidebar ──
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('mobile-open');
+  document.getElementById('sidebar-overlay').classList.toggle('active');
+}
+function closeSidebar() {
+  document.getElementById('sidebar').classList.remove('mobile-open');
+  document.getElementById('sidebar-overlay').classList.remove('active');
+}
+
+// ── Logout ──
+function confirmLogout() {
+  if (confirm('Yakin ingin logout dari FitTrack?')) Auth.logout();
+}
+
+// ── Init App ──
+document.addEventListener('DOMContentLoaded', () => {
+  currentUser = Auth.requireAuth();
+  if (!currentUser) return;
+
+  initChartDefaults();
+
+  // Set user info in sidebar
+  const initials = currentUser.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
+  document.querySelectorAll('.user-avatar, .header-user-avatar').forEach(el => el.textContent = initials);
+  setText('sidebar-avatar', initials);
+  document.querySelectorAll('.profile-user-name').forEach(el => el.textContent = currentUser.name);
+  document.querySelectorAll('.profile-user-email').forEach(el => el.textContent = currentUser.email);
+
+  // Init dashboard (first page)
+  pageInitialized['dashboard'] = true;
+  initDashboard(currentUser);
+});
+</script>
+</body>
+</html>
